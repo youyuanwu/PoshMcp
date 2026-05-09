@@ -430,10 +430,42 @@ public class OutOfProcessCommandExecutor : ICommandExecutor
     }
 
     /// <summary>
-    /// Resolves the path to the pwsh executable.
+    /// Resolves the path to the PowerShell executable used for the
+    /// out-of-process host.
     /// </summary>
+    /// <remarks>
+    /// Resolution order:
+    /// <list type="number">
+    ///   <item>
+    ///     <description>
+    ///       <c>POSHMCP_OOP_EXECUTABLE</c> environment variable, if set and the
+    ///       file exists. Use this to opt into Windows PowerShell 5.1
+    ///       (<c>powershell.exe</c>) for modules that don't load cleanly in
+    ///       PowerShell 7. Note that the embedded host scripts must remain
+    ///       compatible with the chosen engine.
+    ///     </description>
+    ///   </item>
+    ///   <item><description><c>pwsh</c> / <c>pwsh.exe</c> on PATH.</description></item>
+    ///   <item><description>Common install locations for PowerShell 7.</description></item>
+    /// </list>
+    /// </remarks>
     internal static string ResolvePwshPath()
     {
+        // 1. Explicit override via environment variable. Allows pointing the
+        // OOP host at Windows PowerShell 5.1 (powershell.exe) or any other
+        // PowerShell-compatible binary.
+        var overridePath = Environment.GetEnvironmentVariable("POSHMCP_OOP_EXECUTABLE");
+        if (!string.IsNullOrWhiteSpace(overridePath))
+        {
+            if (File.Exists(overridePath))
+            {
+                return overridePath;
+            }
+
+            throw new FileNotFoundException(
+                $"POSHMCP_OOP_EXECUTABLE is set to '{overridePath}' but the file does not exist.");
+        }
+
         var pwshName = OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh";
 
         var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
@@ -471,6 +503,8 @@ public class OutOfProcessCommandExecutor : ICommandExecutor
         }
 
         throw new FileNotFoundException(
-            $"Could not find '{pwshName}' on PATH or in common install locations.");
+            $"Could not find '{pwshName}' on PATH or in common install locations. " +
+            "Set POSHMCP_OOP_EXECUTABLE to choose an explicit binary " +
+            "(e.g. C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe).");
     }
 }
